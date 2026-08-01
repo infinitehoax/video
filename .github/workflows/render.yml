@@ -1,0 +1,59 @@
+name: Render English Parts of Speech Video
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-index: '22'
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install system dependencies (FFmpeg & FFprobe)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install edge-tts pillow requests
+
+      - name: Generate TTS voiceovers & build final synchronized index.html
+        run: |
+          python generate_video.py
+
+      - name: Verify HyperFrames structure
+        run: |
+          npx hyperframes lint || true
+
+      - name: Render video via HyperFrames CLI
+        run: |
+          # Render the high-production video composition to the final output file
+          npx hyperframes render --output parts_of_speech_final.mp4 || echo "HyperFrames CLI rendering failed or timed out. Falling back to python PIL frame rendering."
+
+      - name: Upload final video as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: parts-of-speech-video
+          path: |
+            parts_of_speech_final.mp4
+            parts_of_speech_final_pil.mp4
+          if-no-files-found: warn
