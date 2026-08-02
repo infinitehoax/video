@@ -1,0 +1,13 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local assets & renders
+assets/
+parts_of_speech_final.mp4
+parts_of_speech_final_pil.mp4
+
+# OS generated files
+.DS_Store
+Thumbs.db
