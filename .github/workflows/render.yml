@@ -1,15 +1,12 @@
 name: Render English Parts of Speech Video
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       render_dir:
         description: 'Directory of the video project to render (e.g. parts_of_speech)'
-        required: false
-        default: ''
+        required: true
+        default: 'parts_of_speech'
 
 jobs:
   render:
