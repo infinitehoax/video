@@ -481,9 +481,9 @@ def build_hyperframes_html(scene_durations):
         end_t = start_t + dur
 
         # Toggle scene visibility
-        tl.set("#" + scene_id, {{ autoAlpha: 1 }}, start_t);
+        html += f"    tl.set('#{scene_id}', {{ autoAlpha: 1 }}, {start_t:.2f});\n"
         if idx < len(SCENES) - 1:
-            tl.set("#" + scene_id, {{ autoAlpha: 0 }}, end_t);
+            html += f"    tl.set('#{scene_id}', {{ autoAlpha: 0 }}, {end_t:.2f});\n"
 
     # 2. Intro Scene Animations
     html += """
@@ -569,13 +569,17 @@ def build_hyperframes_html(scene_durations):
         shader_name = "cinematic-zoom" if idx % 2 == 0 else "cross-warp-morph"
         transitions_js.append(f"{{ time: {boundary - 0.25:.2f}, shader: '{shader_name}', duration: 0.5 }}")
 
+    transitions_str = ",\n        ".join(transitions_js)
+
     html += f"""
     // 4. WebGL High-Production Transitions
     window.HyperShader.init({{
       bgColor: "#09090b",
       scenes: {json.dumps(transition_scenes)},
       timeline: tl,
-      transitions: [\n        {",\n        ".join(transitions_js)}\n      ]
+      transitions: [
+        {transitions_str}
+      ]
     }});
 
     window.__timelines["main"] = tl;
