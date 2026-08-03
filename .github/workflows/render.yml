@@ -5,14 +5,23 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      render_dir:
+        description: 'Directory of the video project to render (e.g. parts_of_speech)'
+        required: false
+        default: ''
 
 jobs:
   render:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -36,24 +45,52 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Generate TTS voiceovers & build final synchronized index.html
+      - name: Run Orchestrator (Generate TTS voiceovers & build index.html)
+        env:
+          RENDER_DIR: ${{ github.event.inputs.render_dir }}
         run: |
-          python generate_video.py
+          python render.py
+
+      - name: Set Active Directory Environment Variable
+        run: |
+          ACTIVE_DIR=$(cat active_render_dir.txt)
+          echo "ACTIVE_DIR=$ACTIVE_DIR" >> $GITHUB_ENV
 
       - name: Verify HyperFrames structure
         run: |
+          cd ${{ env.ACTIVE_DIR }}
           npx hyperframes lint || true
 
       - name: Render video via HyperFrames CLI
         run: |
-          # Render the high-production video composition to the final output file
-          npx hyperframes render --output parts_of_speech_final.mp4 || echo "HyperFrames CLI rendering failed or timed out. Falling back to python PIL frame rendering."
+          cd ${{ env.ACTIVE_DIR }}
+          OUTPUT_NAME="${{ env.ACTIVE_DIR }}_final.mp4"
+          npx hyperframes render --output $OUTPUT_NAME || echo "HyperFrames CLI rendering failed or timed out. Falling back to python PIL frame rendering."
+
+          if [ -f "$OUTPUT_NAME" ]; then
+            mkdir -p ../export
+            cp "$OUTPUT_NAME" ../export/
+          fi
+
+      - name: Package WebGL interactive composition ZIP
+        run: |
+          mkdir -p export
+          # Create a zip of the active dir. Ensure ZIP is installed, otherwise fallback.
+          sudo apt-get install -y zip
+          zip -r export/${{ env.ACTIVE_DIR }}_webgl_composition.zip ${{ env.ACTIVE_DIR }} -x "${{ env.ACTIVE_DIR }}/assets/frames/*" || echo "Zip packaging failed"
+
+      - name: Commit and push changes to export folder
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add export/
+          git diff --quiet && git diff --staged --quiet || git commit -m "chore: export rendered outputs for ${{ env.ACTIVE_DIR }} [skip ci]"
+          git push origin HEAD:main || echo "Push failed or nothing to push"
 
       - name: Upload final video as an artifact
         uses: actions/upload-artifact@v4
         with:
-          name: parts-of-speech-video
+          name: ${{ env.ACTIVE_DIR }}-video-package
           path: |
-            parts_of_speech_final.mp4
-            parts_of_speech_final_pil.mp4
+            export/
           if-no-files-found: warn
