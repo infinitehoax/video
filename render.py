@@ -43,9 +43,10 @@ def detect_target_directory():
     """Determines the target directory to render based on priority:
     1. CLI Argument
     2. RENDER_DIR Environment Variable
-    3. Git diff detection (most recently modified folders)
-    4. Most recently modified renderable directory
-    5. Fallback: parts_of_speech
+    3. Interactive selection (if stdin is a TTY and user is running manually)
+    4. Git diff detection (most recently modified folders)
+    5. Most recently modified renderable directory
+    6. Fallback: parts_of_speech
     """
     parser = argparse.ArgumentParser(description="Educational Video Pipeline Orchestrator")
     parser.add_argument("--dir", help="Directory of the video project to render")
@@ -60,10 +61,36 @@ def detect_target_directory():
         print(f"Target directory specified via Environment Variable: {env_dir}")
         return env_dir
 
+    renderable_dirs = get_all_renderable_directories()
+
+    # If stdin is a TTY (interactive terminal session), ask the user to select
+    if sys.stdin.isatty():
+        if renderable_dirs:
+            print("\nAvailable directories to render:")
+            for idx, d in enumerate(renderable_dirs, 1):
+                print(f"  {idx}. {d}")
+            try:
+                choice = input(f"\nSelect a directory to render (1-{len(renderable_dirs)}) [default: {renderable_dirs[0]}]: ").strip()
+                if not choice:
+                    target = renderable_dirs[0]
+                elif choice.isdigit() and 1 <= int(choice) <= len(renderable_dirs):
+                    target = renderable_dirs[int(choice) - 1]
+                elif choice in renderable_dirs:
+                    target = choice
+                else:
+                    print(f"Invalid choice. Falling back to default: {renderable_dirs[0]}")
+                    target = renderable_dirs[0]
+                print(f"Selected target directory: {target}")
+                return target
+            except (KeyboardInterrupt, EOFError):
+                print("\nExecution cancelled or input stream ended.")
+                sys.exit(1)
+        else:
+            print("No renderable directories found.")
+
     # Try Git diff detection
     changed_dirs = get_changed_directories()
     # Filter to only renderable directories
-    renderable_dirs = get_all_renderable_directories()
     changed_renderable = [d for d in changed_dirs if d in renderable_dirs]
     if changed_renderable:
         target = changed_renderable[0]
